@@ -19,7 +19,6 @@
 ## Запуск
 
 ```bash
-cd /home/shuqi/.gemini/antigravity/scratch/schoolmos-helper
 .venv/bin/uvicorn app.main:app --reload --port 8000
 ```
 
@@ -28,6 +27,5 @@ cd /home/shuqi/.gemini/antigravity/scratch/schoolmos-helper
 ## Тесты
 
 ```bash
-cd /home/shuqi/.gemini/antigravity/scratch/schoolmos-helper
 .venv/bin/pytest -v
 ```
