@@ -1,0 +1,14 @@
+[project]
+name = "schoolmos-helper"
+version = "1.0.0"
+description = "Веб-приложение на базе schoolmospy: калькулятор оценок и прогноз рейтинга на следующий день"
+requires-python = ">=3.12"
+dependencies = [
+    "schoolmospy>=0.2.5",
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

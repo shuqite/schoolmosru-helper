@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>МЭШ Помощник — Оценки и рейтинг на завтра</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">МЭШ</div>
+        <div>
+          <h1>МЭШ Помощник</h1>
+          <p class="subtitle">Калькулятор среднего балла и рейтинг на завтра на базе <code>schoolmospy</code></p>
+        </div>
+      </div>
+
+      <div id="student-bar" class="student-bar hidden">
+        <div class="student-meta">
+          <div class="student-name" id="student-name"></div>
+          <div class="student-details" id="student-details"></div>
+        </div>
+        <div class="student-controls">
+          <select id="child-select" class="input-compact hidden" title="Выбрать ученика"></select>
+          <select id="period-select" class="input-compact" title="Учебный период">
+            <option value="year">С 1 сентября</option>
+            <option value="month">Последние 30 дней</option>
+            <option value="quarter">Последние 60 дней</option>
+            <option value="custom">Свой период</option>
+          </select>
+          <button id="toggle-auth-btn" class="btn btn-secondary btn-sm" type="button">Сменить аккаунт</button>
+        </div>
+      </div>
+    </header>
+
+    <section id="custom-dates-bar" class="card compact-card hidden">
+      <div class="custom-dates-row">
+        <label>
+          <span>С даты</span>
+          <input type="date" id="from-date-input">
+        </label>
+        <label>
+          <span>По дату</span>
+          <input type="date" id="to-date-input">
+        </label>
+        <button id="apply-dates-btn" class="btn btn-primary btn-sm" type="button">Применить период</button>
+      </div>
+    </section>
+
+    <section id="auth-card" class="card auth-card">
+      <div class="auth-header">
+        <div>
+          <h2>Подключение к school.mos.ru</h2>
+          <p class="muted">
+            Введите ваш токен МЭШ или запустите демо-режим, чтобы проверить расчёты сразу.
+          </p>
+        </div>
+        <button id="demo-btn" class="btn btn-accent" type="button">Запустить демо-режим</button>
+      </div>
+
+      <form id="auth-form" class="auth-form">
+        <div class="form-grid">
+          <label class="field">
+            <span>Токен авторизации МЭШ (<code>Bearer</code>)</span>
+            <input
+              type="password"
+              id="token-input"
+              placeholder="Вставьте токен из school.mos.ru..."
+              autocomplete="off"
+            >
+          </label>
+          <label class="field">
+            <span>Profile ID (необязательно)</span>
+            <input
+              type="number"
+              id="profile-id-input"
+              placeholder="Определится автоматически"
+            >
+          </label>
+        </div>
+
+        <div class="auth-actions">
+          <button id="connect-btn" class="btn btn-primary" type="submit">Загрузить оценки и рейтинг</button>
+          <label class="checkbox-label">
+            <input type="checkbox" id="remember-token">
+            <span>Запомнить токен только в текущей вкладке (sessionStorage)</span>
+          </label>
+        </div>
+      </form>
+
+      <details class="help-details">
+        <summary>Как получить токен school.mos.ru проще всего?</summary>
+        <ol>
+          <li>Откройте <a href="https://school.mos.ru" target="_blank" rel="noopener">school.mos.ru</a> и войдите в дневник.</li>
+          <li>Нажмите <code>F12</code> → вкладка <strong>Application</strong> (<em>Приложение</em>, в Firefox — <em>Хранилище</em>) → <strong>Cookies</strong> → <code>https://school.mos.ru</code>.</li>
+          <li>Найдите строку <code>aupd_token</code> и скопируйте её значение (<strong>Value</strong>). <em>Profile ID можно не заполнять — он определится автоматически.</em></li>
+          <li>Альтернатива: вкладка <strong>Network</strong> → обновите страницу → любой запрос (<code>profile</code> / <code>marks</code>) → заголовок <code>Authorization</code>.</li>
+        </ol>
+      </details>
+
+      <div id="error-banner" class="alert alert-error hidden"></div>
+    </section>
+
+    <main id="workspace" class="hidden">
+      <div class="tabs-bar">
+        <button class="tab-btn active" data-tab="calculator" type="button">
+          Калькулятор оценок
+        </button>
+        <button class="tab-btn" data-tab="rating" type="button">
+          Рейтинг на завтра
+          <span id="today-badge" class="pill-badge hidden">0 сегодня</span>
+        </button>
+        <div class="overall-pill">
+          Общий средневзвешенный: <strong id="overall-avg-pill">—</strong>
+        </div>
+      </div>
+
+      <!-- TAB 1: SUBJECT CALCULATOR -->
+      <section id="tab-calculator" class="tab-panel active">
+        <div class="calc-layout">
+          <aside class="card subjects-sidebar">
+            <div class="panel-head">
+              <h3>Предметы</h3>
+              <span class="muted" id="subjects-count">0</span>
+            </div>
+            <div id="subjects-list" class="subjects-list"></div>
+          </aside>
+
+          <section class="card subject-detail">
+            <div id="subject-empty" class="empty-state">
+              Выберите предмет слева, чтобы добавить гипотетические оценки и увидеть изменение среднего балла.
+            </div>
+
+            <div id="subject-content" class="hidden">
+              <div class="subject-header">
+                <div>
+                  <h2 id="detail-subject-name">Предмет</h2>
+                  <p class="muted" id="detail-subject-meta"></p>
+                </div>
+                <button id="reset-sim-btn" class="btn btn-secondary btn-sm hidden" type="button">
+                  Сбросить добавленные
+                </button>
+              </div>
+
+              <div class="comparison-grid">
+                <div class="stat-box">
+                  <span class="stat-label">Текущий средний</span>
+                  <div class="stat-value" id="sim-current-avg">—</div>
+                  <span class="stat-sub" id="sim-current-sub"></span>
+                </div>
+                <div class="stat-arrow">→</div>
+                <div class="stat-box stat-box-highlight">
+                  <span class="stat-label">С добавленными оценками</span>
+                  <div class="stat-value-row">
+                    <span class="stat-value" id="sim-new-avg">—</span>
+                    <span class="delta-badge" id="sim-delta-badge"></span>
+                  </div>
+                  <span class="stat-sub" id="sim-new-sub"></span>
+                </div>
+              </div>
+
+              <div class="add-mark-panel">
+                <div class="add-mark-row">
+                  <div>
+                    <div class="control-label">Добавить оценку к баллу:</div>
+                    <div class="grade-buttons">
+                      <button type="button" class="grade-btn grade-5" data-val="5">+5</button>
+                      <button type="button" class="grade-btn grade-4" data-val="4">+4</button>
+                      <button type="button" class="grade-btn grade-3" data-val="3">+3</button>
+                      <button type="button" class="grade-btn grade-2" data-val="2">+2</button>
+                    </div>
+                  </div>
+                  <div>
+                    <div class="control-label">Вес оценки:</div>
+                    <div class="weight-buttons" id="weight-buttons">
+                      <button type="button" class="weight-btn active" data-weight="1">×1</button>
+                      <button type="button" class="weight-btn" data-weight="2">×2</button>
+                      <button type="button" class="weight-btn" data-weight="3">×3</button>
+                      <button type="button" class="weight-btn" data-weight="4">×4</button>
+                      <button type="button" class="weight-btn" data-weight="5">×5</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="added-marks-wrap" class="added-marks-wrap hidden">
+                  <div class="control-label">Добавленные оценки (нажмите, чтобы убрать):</div>
+                  <div id="added-marks-list" class="chips-row"></div>
+                </div>
+              </div>
+
+              <div id="subject-rating-panel" class="subject-rating-panel">
+                <div class="panel-head" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+                  <div class="control-label" style="margin:0;">Рейтинг по предмету (сегодня → прогноз завтра / +оценки):</div>
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span id="subj-rating-status" class="muted" style="font-size:12px;"></span>
+                    <button id="calc-show-full-subject-rank-btn" class="btn btn-secondary btn-sm" type="button">
+                      Показать весь рейтинг класса по предмету
+                    </button>
+                  </div>
+                </div>
+                <div class="subj-rating-grid">
+                  <div class="subj-rating-box">
+                    <div class="subj-rating-top">
+                      <strong>За месяц (30 дней)</strong>
+                      <span id="subj-month-delta" class="delta-badge delta-flat">—</span>
+                    </div>
+                    <div class="subj-rating-nums">
+                      <span>Сегодня: <strong id="subj-month-cur-place">—</strong> (<span id="subj-month-cur-avg">—</span>)</span>
+                      <span class="subj-arrow">→</span>
+                      <span>Прогноз: <strong id="subj-month-proj-place">—</strong> (<span id="subj-month-proj-avg">—</span>)</span>
+                    </div>
+                    <div id="subj-month-note" class="muted" style="font-size:11.5px;margin-top:4px;"></div>
+                  </div>
+                  <div class="subj-rating-box">
+                    <div class="subj-rating-top">
+                      <strong>За всё время (учебный год)</strong>
+                      <span id="subj-year-delta" class="delta-badge delta-flat">—</span>
+                    </div>
+                    <div class="subj-rating-nums">
+                      <span>Сегодня: <strong id="subj-year-cur-place">—</strong> (<span id="subj-year-cur-avg">—</span>)</span>
+                      <span class="subj-arrow">→</span>
+                      <span>Прогноз: <strong id="subj-year-proj-place">—</strong> (<span id="subj-year-proj-avg">—</span>)</span>
+                    </div>
+                    <div id="subj-year-note" class="muted" style="font-size:11.5px;margin-top:4px;"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="goal-hints-wrap" class="goal-hints-wrap hidden">
+                <div class="control-label">Сколько пятёрок (вес ×1) нужно до цели:</div>
+                <div id="goal-hints-list" class="hints-row"></div>
+              </div>
+
+              <div class="marks-history-wrap">
+                <div class="control-label">Выставленные оценки за период:</div>
+                <div id="existing-marks-list" class="marks-grid"></div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- TAB 2: TOMORROW RATING -->
+      <section id="tab-rating" class="tab-panel">
+        <div id="rating-note-banner" class="alert alert-info hidden"></div>
+
+        <div class="dual-rating-grid">
+          <!-- Рейтинг за месяц (30 дней) -->
+          <div class="card rating-scope-card active" data-scope="month" id="scope-card-month">
+            <div class="scope-head">
+              <div>
+                <h3>Рейтинг за месяц</h3>
+                <span class="muted small-note" id="month-period-range">За прошедшие 30 дней</span>
+              </div>
+              <span id="month-place-delta-badge" class="big-delta-pill delta-flat">Без изменений</span>
+            </div>
+            <div class="scope-compare">
+              <div class="scope-col">
+                <span class="stat-label">Сегодня в МЭШ</span>
+                <div class="rating-place-row">
+                  <span class="big-place" id="month-today-place">—</span>
+                  <span class="place-total" id="month-today-total"></span>
+                </div>
+                <div class="rating-avg-line">Балл: <strong id="month-today-avg">—</strong></div>
+              </div>
+              <div class="scope-arrow">→</div>
+              <div class="scope-col scope-col-tomorrow">
+                <span class="stat-label">Завтра (прогноз)</span>
+                <div class="rating-place-row">
+                  <span class="big-place" id="month-tomorrow-place">—</span>
+                  <span class="place-total" id="month-tomorrow-total"></span>
+                </div>
+                <div class="rating-avg-line">
+                  Балл: <strong id="month-tomorrow-avg">—</strong>
+                  <span class="muted" id="month-avg-delta-text"></span>
+                </div>
+              </div>
+            </div>
+            <div class="muted small-note" id="month-weight-summary"></div>
+          </div>
+
+          <!-- Рейтинг за год (с 1 сентября) -->
+          <div class="card rating-scope-card" data-scope="year" id="scope-card-year">
+            <div class="scope-head">
+              <div>
+                <h3>Рейтинг за год</h3>
+                <span class="muted small-note" id="year-period-range">С начала учебного года</span>
+              </div>
+              <span id="year-place-delta-badge" class="big-delta-pill delta-flat">Без изменений</span>
+            </div>
+            <div class="scope-compare">
+              <div class="scope-col">
+                <span class="stat-label">Сегодня в МЭШ</span>
+                <div class="rating-place-row">
+                  <span class="big-place" id="year-today-place">—</span>
+                  <span class="place-total" id="year-today-total"></span>
+                </div>
+                <div class="rating-avg-line">Балл: <strong id="year-today-avg">—</strong></div>
+              </div>
+              <div class="scope-arrow">→</div>
+              <div class="scope-col scope-col-tomorrow">
+                <span class="stat-label">Завтра (прогноз)</span>
+                <div class="rating-place-row">
+                  <span class="big-place" id="year-tomorrow-place">—</span>
+                  <span class="place-total" id="year-tomorrow-total"></span>
+                </div>
+                <div class="rating-avg-line">
+                  Балл: <strong id="year-tomorrow-avg">—</strong>
+                  <span class="muted" id="year-avg-delta-text"></span>
+                </div>
+              </div>
+            </div>
+            <div class="muted small-note" id="year-weight-summary"></div>
+          </div>
+        </div>
+
+        <div class="rating-columns">
+          <section class="card">
+            <div class="panel-head">
+              <h3>Оценки за сегодня (влияют на оба рейтинга)</h3>
+              <span class="muted" id="today-marks-count">0</span>
+            </div>
+            <p class="muted small-note">
+              Вы можете временно снять галочку с оценки или добавить планируемую оценку, чтобы проверить её влияние на оба завтрашних рейтинга.
+            </p>
+            <div id="today-marks-list" class="today-marks-list"></div>
+
+            <div class="extra-rating-form">
+              <div class="control-label">Добавить планируемую оценку в прогноз на завтра:</div>
+              <div class="extra-inputs">
+                <select id="extra-subject-select" class="input-compact"></select>
+                <select id="extra-value-select" class="input-compact">
+                  <option value="5">Оценка 5</option>
+                  <option value="4">Оценка 4</option>
+                  <option value="3">Оценка 3</option>
+                  <option value="2">Оценка 2</option>
+                </select>
+                <select id="extra-weight-select" class="input-compact">
+                  <option value="1">Вес ×1</option>
+                  <option value="2">Вес ×2</option>
+                  <option value="3">Вес ×3</option>
+                  <option value="4">Вес ×4</option>
+                  <option value="5">Вес ×5</option>
+                </select>
+                <button id="add-extra-rating-btn" class="btn btn-primary btn-sm" type="button">Добавить</button>
+              </div>
+              <div style="margin-top:8px;">
+                <button id="rating-show-full-subject-rank-btn" class="btn btn-secondary btn-sm hidden" type="button">
+                  Показать весь рейтинг класса по предмету
+                </button>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;">
+                <div id="extra-rating-chips" class="chips-row"></div>
+                <button id="clear-all-extra-btn" class="btn btn-secondary btn-sm hidden" type="button">Сбросить все добавленные</button>
+              </div>
+            </div>
+
+            <div id="subject-impacts-wrap" class="subject-impacts-wrap hidden">
+              <div class="panel-head" style="margin-bottom:8px;">
+                <h4 style="margin:0;">Влияние на предметы (<span id="impacts-scope-label">за месяц</span>)</h4>
+              </div>
+              <div id="subject-impacts-list" class="impacts-list"></div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="panel-head">
+              <h3>Класс: <span id="table-scope-label">за месяц</span></h3>
+              <div class="table-toggles-wrap">
+                <div class="table-toggle">
+                  <button type="button" class="scope-chip active" data-scope="month">Месяц</button>
+                  <button type="button" class="scope-chip" data-scope="year">Год</button>
+                </div>
+                <div class="table-toggle">
+                  <button type="button" class="toggle-chip active" data-table="tomorrow">Завтра</button>
+                  <button type="button" class="toggle-chip" data-table="today">Сегодня</button>
+                </div>
+              </div>
+            </div>
+            <p class="muted small-note">
+              Обезличенный список класса (как в МЭШ). Ваша позиция подсвечена цветом.
+            </p>
+            <div id="class-rank-table" class="class-rank-table"></div>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: FULL CLASS RANKING FOR SUBJECT -->
+  <div id="subject-class-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card card">
+      <div class="panel-head" style="margin-bottom:10px;">
+        <div>
+          <h3 id="modal-subject-title" style="margin:0;">Рейтинг класса по предмету</h3>
+          <div id="modal-subject-summary" class="muted small-note"></div>
+        </div>
+        <button id="modal-close-btn" class="btn btn-secondary btn-sm" type="button">✕</button>
+      </div>
+
+      <div class="modal-controls">
+        <div class="table-toggle">
+          <button type="button" class="modal-scope-chip active" data-scope="month">За месяц (30 дней)</button>
+          <button type="button" class="modal-scope-chip" data-scope="year">За всё время (год)</button>
+        </div>
+        <div class="table-toggle">
+          <button type="button" class="modal-state-chip active" data-state="projected">Прогноз</button>
+          <button type="button" class="modal-state-chip" data-state="today">Сегодня</button>
+        </div>
+      </div>
+
+      <div id="modal-rank-list" class="class-rank-table" style="max-height:440px;"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
